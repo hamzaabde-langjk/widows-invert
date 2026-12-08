@@ -38,8 +38,8 @@ Tested on: Omarchy 4.5.0 / Hyprland 0.56.2 / Quickshell 0.3.2 / Qt 6.12 / Intel 
 ## Install (safe, user-level)
 
 ```bash
-git clone https://github.com/hamzaabde-langjk/widows-invert.git ~/Downloads
-cd ~/Downlaods
+git clone https://github.com/hamzaabde-langjk/widows-invert.git ~/Downloads/widows-invert
+cd ~/Downlaods/widows-invert
 ./setup.sh
 ```
 
@@ -80,7 +80,7 @@ Tests include plugin discovery/IPC, binding check, focused-window detection, uns
 ## Uninstall
 
 ```bash
-cd ~/Projects/widows-invert
+cd ~/Downloads/widows-invert
 ./setup.sh uninstall
 # or
 bash ~/.config/omarchy/plugins/dev.window-inverter/scripts/uninstall.sh

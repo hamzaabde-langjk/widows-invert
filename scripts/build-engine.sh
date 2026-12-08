@@ -17,18 +17,11 @@ HEADERS_VER="$(pkg-config --modversion hyprland 2>/dev/null || true)"
 HYPR_TAG="$(hyprctl version 2>/dev/null | grep -oP 'Tag: v\K[0-9.]+' | head -1 || true)"
 HYPR_VER="${HEADERS_VER:-$HYPR_TAG}"
 
-# Compatibility guard: vendored engine source must declare support for installed Hyprland version.
+# Compatibility hint (no automatic checkout): if hyprpm.toml declares versions, warn when not listed.
 if [ -n "$HYPR_VER" ] && [ -f "$SRC/hyprpm.toml" ]; then
   if ! grep -Fq "# v${HYPR_VER}" "$SRC/hyprpm.toml"; then
-    cat >&2 <<EOF
-ERROR: Vendored Hypr-DarkWindow source does not declare compatibility with Hyprland v${HYPR_VER}.
-Installed headers: ${HEADERS_VER:-unknown}
-Running Hyprland: ${HYPR_TAG:-unknown}
-
-This plugin builds the vendored engine source at the submitted commit (no automatic checkout).
-Install a matching plugin release, or update vendored src/hypr-darkwindow to a version that supports Hyprland v${HYPR_VER}, then rebuild.
-EOF
-    exit 1
+    echo "WARN: Vendored Hypr-DarkWindow source does not declare Hyprland v${HYPR_VER} in hyprpm.toml; attempting build against installed headers (${HEADERS_VER:-unknown})." >&2
+    echo "      No automatic git checkout is performed; if build fails, use a plugin/engine version matching Hyprland v${HYPR_VER}." >&2
   fi
 fi
 
@@ -46,12 +39,12 @@ make clean >/dev/null 2>&1 || true
 if ! make -j"$(nproc 2>/dev/null || echo 2)"; then
   cat >&2 <<EOF
 
-ERROR: Hypr-DarkWindow engine build failed.
+ERROR: Hypr-DarkWindow engine build failed (Hyprland header/API mismatch likely).
 Installed hyprland headers: ${HEADERS_VER:-unknown}
 Running Hyprland: ${HYPR_TAG:-unknown}
 
 The vendored engine source was built as-is (no automatic git checkout).
-Ensure hyprland headers match your running Hyprland version, then retry.
+Ensure hyprland headers match your running Hyprland version, and use a vendored engine version compatible with Hyprland v${HYPR_VER:-unknown}.
 EOF
   exit 1
 fi

@@ -18,7 +18,18 @@ if [ "$HAS" = "true" ]; then
   [ "$NOTIFY" = 1 ] && notify-send -a "Window Inverter" -t 1200 "Restored window." || true
   echo restored
 else
-  # refuse when engine missing (no global fallback)
+  # refuse when engine missing (no global fallback). Try loading built engine once.
+  if ! hyprctl plugin list 2>/dev/null | grep -qi darkwindow; then
+    DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+    ENGINE=""
+    if [ -f "$DIR/engine.json" ]; then
+      ENGINE="$(jq -r '.engine // ""' "$DIR/engine.json" 2>/dev/null || true)"
+    fi
+    [ -n "$ENGINE" ] && [ -f "$ENGINE" ] || ENGINE="$DIR/src/hypr-darkwindow/out/hypr-darkwindow.so"
+    if [ -f "$ENGINE" ]; then
+      hyprctl plugin load "$ENGINE" >/dev/null 2>&1 || true
+    fi
+  fi
   if ! hyprctl plugin list 2>/dev/null | grep -qi darkwindow; then
     [ "$NOTIFY" = 1 ] && notify-send -a "Window Inverter" -t 1600 "No per-window engine - install Hypr-DarkWindow (no global fallback)." || true
     echo unsupported

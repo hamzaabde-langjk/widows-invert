@@ -38,8 +38,8 @@ Tested on: Omarchy 4.5.0 / Hyprland 0.56.2 / Quickshell 0.3.2 / Qt 6.12 / Intel 
 ## Install (safe, user-level)
 
 ```bash
-git clone <YOUR_REPO_URL> ~/Projects/widows-invert
-cd ~/Projects/widows-invert
+git clone https://github.com/hamzaabde-langjk/widows-invert.git ~/Downloads
+cd ~/Downlaods
 ./setup.sh
 ```
 

@@ -3,7 +3,7 @@
   "id": "dev.window-inverter",
   "name": "Window Inverter",
   "version": "2.0.0",
-  "author": "abdel Karim dehamia",
+  "author": "hamza abdo",
   "description": "Linux Mint-style per-window color inversion via Hypr-DarkWindow; never global.",
   "kinds": ["service", "panel"],
   "keepLoaded": true,

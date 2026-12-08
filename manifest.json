@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "id": "dev.window-inverter",
+  "name": "Window Inverter",
+  "version": "2.0.0",
+  "author": "abdel Karim dehamia",
+  "description": "Linux Mint-style per-window color inversion via Hypr-DarkWindow; never global.",
+  "kinds": ["service", "panel"],
+  "keepLoaded": true,
+  "entryPoints": { "service": "Service.qml", "panel": "Panel.qml" }
+}

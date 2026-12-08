@@ -1,0 +1,8 @@
+{
+  "distro": "Omarchy",
+  "arch": "x86_64",
+  "hyprland_version": "Hyprland 0.56.2 built from branch v0.56.2 at commit efb50993780079460b0cbed1363e2166a2de1d9f clean ([gha] Nix: update inputs).",
+  "backend": "darkwindow-tag",
+  "has_lua": true,
+  "has_darkwindow": true
+}

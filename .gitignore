@@ -1,0 +1,24 @@
+# build artifacts
+out/
+**/out/
+*.o
+*.so
+*.d
+*.so.*
+
+# local runtime/generated
+engine.json
+capabilities.json.local
+
+# editor/os
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# logs/temp
+*.log
+/tmp/

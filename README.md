@@ -23,6 +23,8 @@ void windowShader(inout vec4 color) {
 ```
 
 Windows are targeted by Hyprland tag `omarchy_invert` (per-window rule). No `screen_shader` / no desktop-wide invert.
+## description 
+https://github.com/user-attachments/assets/fc3a511d-4f50-4946-919d-44afeedb8aeb
 
 ## Requirements
 

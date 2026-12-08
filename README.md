@@ -53,9 +53,6 @@ cd ~/Projects/widows-invert
 
 Custom shortcut:
 
-```bash
-WI_SHORTCUT='SUPER + CTRL + I' WI_PANEL_SHORTCUT='SUPER + ALT + I' ./setup.sh
-```
 
 ## Usage
 

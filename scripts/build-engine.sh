@@ -1,26 +1,60 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$DIR/src/hypr-darkwindow"
 OUT="$DIR/src/hypr-darkwindow/out/hypr-darkwindow.so"
-if [ ! -d "$SRC" ]; then echo "engine source missing: $SRC" >&2; exit 1; fi
-command -v make >/dev/null || { echo "make required" >&2; exit 1; }
-command -v g++ >/dev/null || { echo "g++ required" >&2; exit 1; }
-pkg-config --exists hyprland || { echo "hyprland headers (pkg-config hyprland) required" >&2; exit 1; }
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+
+[ -d "$SRC" ] || die "engine source missing: $SRC"
+command -v make >/dev/null || die "make required"
+command -v g++ >/dev/null || die "g++ required"
+command -v pkg-config >/dev/null || die "pkg-config required"
+pkg-config --exists hyprland || die "hyprland headers (pkg-config hyprland) required"
+
+HEADERS_VER="$(pkg-config --modversion hyprland 2>/dev/null || true)"
+HYPR_TAG="$(hyprctl version 2>/dev/null | grep -oP 'Tag: v\K[0-9.]+' | head -1 || true)"
+HYPR_VER="${HEADERS_VER:-$HYPR_TAG}"
+
+# Compatibility guard: vendored engine source must declare support for installed Hyprland version.
+if [ -n "$HYPR_VER" ] && [ -f "$SRC/hyprpm.toml" ]; then
+  if ! grep -Fq "# v${HYPR_VER}" "$SRC/hyprpm.toml"; then
+    cat >&2 <<EOF
+ERROR: Vendored Hypr-DarkWindow source does not declare compatibility with Hyprland v${HYPR_VER}.
+Installed headers: ${HEADERS_VER:-unknown}
+Running Hyprland: ${HYPR_TAG:-unknown}
+
+This plugin builds the vendored engine source at the submitted commit (no automatic checkout).
+Install a matching plugin release, or update vendored src/hypr-darkwindow to a version that supports Hyprland v${HYPR_VER}, then rebuild.
+EOF
+    exit 1
+  fi
+fi
+
 cd "$SRC"
-# pin to matching commit for this Hyprland version when on a tagged release
-HYPR_VER="$(hyprctl version 2>/dev/null | grep -oP 'Tag: v\K[0-9.]+' | head -1 || true)"
-if [ -n "$HYPR_VER" ] && git rev-parse --git-dir >/dev/null 2>&1; then
-  PIN="$(git log --all --grep "v$HYPR_VER" --format='%H' -1 2>/dev/null || true)"
-  # prefer hyprpm.toml mapping
-  PIN2="$(grep -oP "\\[\"[^\"]+\", \"\\K[^\"]+(?=\"\\], # v${HYPR_VER//./\\.}$)" hyprpm.toml 2>/dev/null | tail -1 || true)"
-  [ -n "$PIN2" ] && PIN="$PIN2"
-  if [ -n "$PIN" ]; then git checkout "$PIN" -q 2>/dev/null || true; fi
+
+# Local packaging compatibility only (no source fetch/checkout): some Hyprland 0.56.x header packages
+# omit WindowPresentation.hpp while the vendored source still includes it.
+if [ ! -e /usr/include/hyprland/src/desktop/view/window/WindowPresentation.hpp ] \
+  && grep -q 'WindowPresentation.hpp' src/State.h 2>/dev/null; then
+  sed -i.bak '/WindowPresentation\.hpp/d' src/State.h
+  trap 'mv -f src/State.h.bak src/State.h 2>/dev/null || true' EXIT
 fi
-# small compat: remove WindowPresentation include if headers don't have it (0.56.x packaging quirk)
-if [ ! -e /usr/include/hyprland/src/desktop/view/window/WindowPresentation.hpp ]; then
-  sed -i '/WindowPresentation/d' src/State.h 2>/dev/null || true
-fi
+
 make clean >/dev/null 2>&1 || true
-make -j"$(nproc 2>/dev/null || echo 2)"
+if ! make -j"$(nproc 2>/dev/null || echo 2)"; then
+  cat >&2 <<EOF
+
+ERROR: Hypr-DarkWindow engine build failed.
+Installed hyprland headers: ${HEADERS_VER:-unknown}
+Running Hyprland: ${HYPR_TAG:-unknown}
+
+The vendored engine source was built as-is (no automatic git checkout).
+Ensure hyprland headers match your running Hyprland version, then retry.
+EOF
+  exit 1
+fi
+
+[ -f "$OUT" ] || die "build completed but output missing: $OUT"
 echo "$OUT"

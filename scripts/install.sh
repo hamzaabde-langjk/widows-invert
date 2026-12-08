@@ -56,7 +56,7 @@ if [ "$(conflict "$P_MASK" "$P_KEY")" != "0" ]; then
   die "Shortcut conflict. Re-run with WI_SHORTCUT='SUPER + CTRL + I' (example)."
 fi
 
-# write generated hyprland lua (binding + shader rule; engine loaded via hyprctl plugin load)
+# write generated hyprland lua (plugin-local; no persistent system config yet)
 mkdir -p "$DEST/hyprland"
 LUA="$DEST/hyprland/window-inverter.lua"
 {
@@ -87,21 +87,47 @@ end
 LUAEOF
 } > "$LUA"
 
-# ensure state file exists (not used yet, reserved for future)
 mkdir -p "$(dirname "$STATE")"
 [ -f "$STATE" ] || printf '%s\n' '-- window-inverter state' > "$STATE"
 
-# autostart engine load on Hyprland start (idempotent, marked block)
+# Stage persistent config changes, but only commit them after engine loads and config reloads.
+BIND="$HYPR/bindings.lua"
 AUTO="$HYPR/autostart.conf"
+mkdir -p "$HYPR"
+[ -f "$BIND" ] || touch "$BIND"
 [ -f "$AUTO" ] || touch "$AUTO"
-AM=" # >>> dev.window-inverter >>>"
-AE=" # <<< dev.window-inverter <<<"
-if ! grep -qF "dev.window-inverter engine autoload" "$AUTO"; then
-  cp -a "$AUTO" "$AUTO.bak.window-inverter.$(date +%s)"
-  printf '\n# >>> dev.window-inverter >>>\n# dev.window-inverter engine autoload\nexec-once = hyprctl plugin load "%s"\n# <<< dev.window-inverter <<<\n' "$ENGINE_SO" >> "$AUTO"
+
+TS="$(date +%s)"
+BIND_BAK="$BIND.bak.window-inverter.$TS"
+AUTO_BAK="$AUTO.bak.window-inverter.$TS"
+BIND_TMP="$(mktemp)"
+AUTO_TMP="$(mktemp)"
+cp -a "$BIND" "$BIND_BAK"
+cp -a "$AUTO" "$AUTO_BAK"
+cp -a "$BIND" "$BIND_TMP"
+cp -a "$AUTO" "$AUTO_TMP"
+
+cleanup_tmp() { rm -f "$BIND_TMP" "$AUTO_TMP"; }
+rollback() {
+  local st=$?
+  trap - ERR
+  if [ $st -ne 0 ]; then
+    echo "ERROR: install failed; restoring previous Hyprland config." >&2
+    cp -a "$BIND_BAK" "$BIND" 2>/dev/null || true
+    cp -a "$AUTO_BAK" "$AUTO" 2>/dev/null || true
+    hyprctl plugin unload "$ENGINE_SO" >/dev/null 2>&1 || true
+    hyprctl reload >/dev/null 2>&1 || true
+  fi
+  cleanup_tmp
+  exit $st
+}
+trap rollback ERR
+
+# autostart block (staged)
+if ! grep -qF "dev.window-inverter engine autoload" "$AUTO_TMP"; then
+  printf '\n# >>> dev.window-inverter >>>\n# dev.window-inverter engine autoload\nexec-once = hyprctl plugin load "%s"\n# <<< dev.window-inverter <<<\n' "$ENGINE_SO" >> "$AUTO_TMP"
 else
-  # update path if changed
-  python3 - "$AUTO" "$ENGINE_SO" <<'PY2'
+  python3 - "$AUTO_TMP" "$ENGINE_SO" <<'PY2'
 import sys,re,pathlib
 p=pathlib.Path(sys.argv[1]); so=sys.argv[2]; s=p.read_text()
 s2=re.sub(r'(?ms)^# >>> dev.window-inverter >>>\n.*?^# <<< dev.window-inverter <<<\n?',
@@ -110,24 +136,37 @@ if s2!=s: p.write_text(s2)
 PY2
 fi
 
-# inject into user bindings.lua (backed up once)
-BIND="$HYPR/bindings.lua"
-[ -f "$BIND" ] || touch "$BIND"
-if ! grep -qF -- "$MB" "$BIND"; then
-  cp -a "$BIND" "$BIND.bak.window-inverter.$(date +%s)"
-  printf '\n%s\ndofile("%s")\n%s\n' "$MB" "$LUA" "$ME" >> "$BIND"
+# binding block (staged)
+if ! grep -qF -- "$MB" "$BIND_TMP"; then
+  printf '\n%s\ndofile("%s")\n%s\n' "$MB" "$LUA" "$ME" >> "$BIND_TMP"
 fi
 
-note "Loading engine plugin into Hyprland"
-# unload previous instance of this exact path (ignore errors), then load
+note "Loading engine plugin into Hyprland (verifying before persistent config changes)"
 hyprctl plugin unload "$ENGINE_SO" >/dev/null 2>&1 || true
-hyprctl plugin load "$ENGINE_SO" >/dev/null
+LOAD_OUT="$(hyprctl plugin load "$ENGINE_SO" 2>&1 || true)"
+if ! hyprctl plugin list 2>/dev/null | grep -Fq "$ENGINE_SO"; then
+  echo "$LOAD_OUT" >&2
+  die "Hypr-DarkWindow engine failed to load. Check Hyprland version/header match and see: hyprctl plugin list"
+fi
 
-note "Reloading Hyprland config (hyprctl reload)"
-hyprctl reload >/dev/null
+note "Applying Hyprland config (with rollback on failure)"
+cp -a "$BIND_TMP" "$BIND"
+cp -a "$AUTO_TMP" "$AUTO"
+if ! hyprctl reload >/dev/null 2>&1; then
+  die "hyprctl reload failed after applying config"
+fi
+if ! hyprctl plugin list 2>/dev/null | grep -Fq "$ENGINE_SO"; then
+  # reload can drop dynamically loaded plugins; load again and verify
+  hyprctl plugin load "$ENGINE_SO" >/dev/null 2>&1 || true
+fi
+if ! hyprctl plugin list 2>/dev/null | grep -Fq "$ENGINE_SO"; then
+  die "Engine not loaded after reload. Check hyprctl plugin list and Hyprland logs."
+fi
+
+# persist engine path for uninstall/upgrade
+jq -n --arg p "$ENGINE_SO" '{engine:$p}' > "$DEST/engine.json"
 
 note "Registering/enabling plugin with Omarchy shell"
-# shell may be restarting; best-effort with short waits
 for i in 1 2 3 4 5; do
   if omarchy-shell -q shell ping >/dev/null 2>&1; then break; fi
   sleep 1
@@ -138,11 +177,11 @@ if ! omarchy plugin enable "$ID" >/dev/null 2>&1; then
   echo "      Plugin files are installed; run: omarchy plugin enable $ID"
 fi
 
-# persist engine path for uninstall/upgrade
-jq -n --arg p "$ENGINE_SO" '{engine:$p}' > "$DEST/engine.json"
-
 # refresh capability record
 bash "$DEST/scripts/detect.sh" >/dev/null || true
+
+trap - ERR
+cleanup_tmp
 
 echo
 echo "Installed $ID"

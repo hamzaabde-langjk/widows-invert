@@ -22,8 +22,8 @@ case "${1:-install}" in
 
     note "Syncing plugin source to $DEST"
     mkdir -p "$DEST"
-    # copy repo contents to plugin dir (exclude git/build junk)
-    rsync -a --delete \
+    # copy repo contents to plugin dir (preserve user-created files; exclude git/build junk)
+    rsync -a \
       --exclude '.git/' \
       --exclude 'out/' \
       --exclude '**/out/' \
